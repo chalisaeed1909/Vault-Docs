@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vault-Docs — Secure Document Management</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body data-share-token="{{ share_token or '' }}">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </span>
+        <span class="brand-name">Vault-Docs</span>
+        <span class="brand-tag">Encrypted Vault</span>
+      </div>
+
+      <div id="topbar-user" class="topbar-user hidden">
+        <span id="e2ee-pill" class="pill pill-green">Keys unlocked</span>
+        <span id="role-pill" class="pill pill-blue">User</span>
+        <span id="user-display" class="user-label"></span>
+        <button id="btn-security-settings" class="btn btn-secondary btn-sm">Security</button>
+        <button id="btn-logout" class="btn btn-secondary btn-sm">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <div id="toast-area" class="toast-area"></div>
+
+    <!-- SHARE LINK VIEW -->
+    <main id="share-view" class="panel-container hidden">
+      <section class="card card-narrow">
+        <div class="card-header">
+          <div>
+            <h2>Shared Document</h2>
+            <p class="muted">Decrypted locally in your browser using the link key fragment.</p>
+          </div>
+          <span class="pill pill-blue">E2EE Link</span>
+        </div>
+        <div id="share-status" class="status-box">Fetching encrypted document...</div>
+        <div id="share-result" class="hidden stack">
+          <div class="meta-grid">
+            <div><span class="meta-label">Title</span><span id="share-doc-title"></span></div>
+            <div><span class="meta-label">Filename</span><span id="share-doc-filename"></span></div>
+            <div><span class="meta-label">Integrity</span><span id="share-doc-integrity" class="pill pill-green">Verified</span></div>
+            <div><span class="meta-label">Downloads left</span><span id="share-remaining"></span></div>
+          </div>
+          <pre id="share-preview" class="code-preview hidden"></pre>
+          <div class="btn-row">
+            <button id="btn-share-download" class="btn btn-primary">Download file</button>
+            <a href="/" class="btn btn-secondary">Back to sign in</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- AUTH VIEW -->
+    <main id="auth-view" class="panel-container">
+      <div class="auth-center">
+        <section class="card auth-card">
+          <div class="auth-heading">
+            <h1>Sign in to Vault-Docs</h1>
+            <p class="muted">End-to-end encrypted document storage</p>
+          </div>
+
+          <div class="tabs">
+            <button id="tab-login" class="tab active" type="button">Sign in</button>
+            <button id="tab-register" class="tab" type="button">Create account</button>
+          </div>
+
+          <form id="login-form" class="stack">
+            <div>
+              <label for="login-username">Username</label>
+              <input id="login-username" type="text" required autocomplete="username" placeholder="Enter username" />
+            </div>
+            <div>
+              <label for="login-password">Password</label>
+              <input id="login-password" type="password" required autocomplete="current-password" placeholder="Enter password" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+          </form>
+
+          <form id="mfa-form" class="stack hidden">
+            <div class="status-box">
+              Enter your 6-digit authenticator code or an unused recovery code.
+            </div>
+            <div>
+              <label for="mfa-code">Verification code</label>
+              <input id="mfa-code" type="text" required placeholder="123456 or XXXX-XXXX" />
+            </div>
+            <div class="btn-row">
+              <button type="submit" class="btn btn-primary">Verify</button>
+              <button type="button" id="btn-mfa-cancel" class="btn btn-secondary">Back</button>
+            </div>
+          </form>
+
+          <form id="register-form" class="stack hidden">
+            <div>
+              <label for="reg-fullname">Full name</label>
+              <input id="reg-fullname" type="text" required placeholder="Ali Saeed" />
+            </div>
+            <div>
+              <label for="reg-username">Username</label>
+              <input id="reg-username" type="text" required placeholder="username" />
+            </div>
+            <div>
+              <label for="reg-email">Email</label>
+              <input id="reg-email" type="email" required placeholder="name@example.com" />
+            </div>
+            <div>
+              <label for="reg-password">Password</label>
+              <input id="reg-password" type="password" required minlength="8" placeholder="Minimum 8 characters" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">Create account</button>
+          </form>
+
+          <div class="demo-strip">
+            <span class="demo-label">Quick fill (test accounts):</span>
+            <div class="demo-links">
+              <button type="button" class="link-btn demo-fill" data-user="ali_saeed" data-pass="DemoAliSaeed!Pass2026">ali_saeed</button>
+              <button type="button" class="link-btn demo-fill" data-user="abuzar" data-pass="DemoAbuzar!Pass2026">abuzar</button>
+              <button type="button" class="link-btn demo-fill" data-user="ali" data-pass="DemoAli!Pass2026">ali</button>
+              <button type="button" class="link-btn demo-fill" data-user="sec_admin" data-pass="DemoAdmin!Pass2026">sec_admin</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- DASHBOARD VIEW -->
+    <main id="dashboard-view" class="panel-container hidden stack-lg">
+      <!-- ADMIN CONSOLE -->
+      <section id="admin-section" class="stack hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Security Administration</h2>
+              <p class="muted">Audit verification and account governance. Confidential user documents remain inaccessible to admins.</p>
+            </div>
+            <div class="btn-row">
+              <button id="btn-verify-audit" class="btn btn-primary btn-sm">Verify audit chain</button>
+              <button id="btn-refresh-admin" class="btn btn-secondary btn-sm">Refresh</button>
+            </div>
+          </div>
+          <div id="audit-verify-banner" class="status-box">
+            Run audit chain verification to validate SHA-256 links, external HMAC signatures, and tail anchor.
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <section class="card">
+            <h3>Anomaly Alerts</h3>
+            <div id="anomaly-list" class="stack-sm"><p class="muted">No active anomalies.</p></div>
+          </section>
+          <section class="card">
+            <h3>Users</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>User</th><th>Role</th><th>2FA</th><th>Status</th><th>Action</th></tr>
+                </thead>
+                <tbody id="admin-users-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <section class="card">
+          <div class="card-header">
+            <h3>Audit Log</h3>
+            <select id="audit-filter" class="select-sm">
+              <option value="">All events</option>
+              <option value="SUCCESS">Success</option>
+              <option value="DENIED">Denied</option>
+              <option value="ALERT">Alert</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr><th>Seq</th><th>Time</th><th>Actor</th><th>Action</th><th>Resource</th><th>Status</th><th>Details</th><th>Hash</th></tr>
+              </thead>
+              <tbody id="audit-logs-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- DOCUMENT VAULT -->
+      <section class="grid-vault">
+        <section class="card">
+          <h2>New Document</h2>
+          <p class="muted">Encrypted locally with AES-256-GCM before upload.</p>
+          <form id="upload-form" class="stack">
+            <div>
+              <label for="doc-title">Title</label>
+              <input id="doc-title" type="text" required placeholder="Document title" />
+            </div>
+            <div>
+              <label for="doc-file">File (optional)</label>
+              <input id="doc-file" type="file" />
+            </div>
+            <div>
+              <label for="doc-text">Text content</label>
+              <textarea id="doc-text" rows="5" placeholder="Write or paste confidential content..."></textarea>
+            </div>
+            <div>
+              <label for="doc-notes">Notes</label>
+              <input id="doc-notes" type="text" placeholder="Optional private note" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">Encrypt &amp; upload</button>
+          </form>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>Documents</h2>
+              <p class="muted">Documents shared with or owned by your account.</p>
+            </div>
+            <button id="btn-refresh-docs" class="btn btn-secondary btn-sm">Refresh</button>
+          </div>
+          <div id="docs-container" class="stack-sm"></div>
+        </section>
+      </section>
+    </main>
+
+    <!-- DOCUMENT INSPECTOR MODAL -->
+    <div id="modal-viewer" class="modal hidden">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <h3 id="viewer-title">Document</h3>
+          <button class="btn-close" data-close="modal-viewer" aria-label="Close">&times;</button>
+        </div>
+        <div class="meta-grid" id="viewer-meta"></div>
+        <div id="viewer-crypto-proof" class="status-box"></div>
+        <div id="viewer-content-wrap">
+          <pre id="viewer-text-preview" class="code-preview"></pre>
+        </div>
+        <div id="viewer-edit-section" class="stack hidden">
+          <hr />
+          <h4>Edit Content (New Signed Version)</h4>
+          <textarea id="edit-doc-text" rows="4"></textarea>
+          <div>
+            <button id="btn-save-edit" class="btn btn-primary btn-sm">Save new version</button>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-viewer-download" class="btn btn-primary btn-sm">Download decrypted</button>
+          <button id="btn-viewer-verify" class="btn btn-secondary btn-sm">Verify server integrity</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHARE & REVOCATION MODAL -->
+    <div id="modal-share" class="modal hidden">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <h3 id="share-modal-title">Sharing &amp; Access Control</h3>
+          <button class="btn-close" data-close="modal-share" aria-label="Close">&times;</button>
+        </div>
+        <div class="grid-2">
+          <form id="share-user-form" class="stack">
+            <h4>Share with User</h4>
+            <div>
+              <label for="share-recipient">Recipient</label>
+              <select id="share-recipient" required></select>
+            </div>
+            <div>
+              <label for="share-permission">Permission</label>
+              <select id="share-permission">
+                <option value="viewer">Viewer (Read &amp; Verify)</option>
+                <option value="editor">Editor (Read, Verify &amp; Update)</option>
+              </select>
+            </div>
+            <div>
+              <label for="share-expiry-hours">Expiry (hours, optional)</label>
+              <input id="share-expiry-hours" type="number" min="1" max="720" placeholder="No expiry" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Grant access</button>
+          </form>
+
+          <form id="share-link-form" class="stack">
+            <h4>Create Share Link</h4>
+            <div>
+              <label for="link-expiry-hours">Expires in (hours)</label>
+              <input id="link-expiry-hours" type="number" min="1" max="168" value="24" required />
+            </div>
+            <div>
+              <label for="link-max-downloads">Max downloads</label>
+              <input id="link-max-downloads" type="number" min="1" max="50" value="3" required />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Generate link</button>
+            <div id="generated-link-box" class="status-box hidden"></div>
+          </form>
+        </div>
+        <hr />
+        <h4>User Permissions</h4>
+        <div id="share-grants-list" class="stack-sm"></div>
+        <h4>Share Links</h4>
+        <div id="share-links-list" class="stack-sm"></div>
+      </div>
+    </div>
+
+    <!-- SECURITY SETTINGS MODAL -->
+    <div id="modal-security" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Security Settings</h3>
+          <button class="btn-close" data-close="modal-security" aria-label="Close">&times;</button>
+        </div>
+        <div class="stack">
+          <div>
+            <h4>Two-Factor Authentication (TOTP)</h4>
+            <p id="mfa-status-text" class="muted"></p>
+            <button id="btn-setup-mfa" class="btn btn-primary btn-sm">Configure 2FA</button>
+            <div id="mfa-setup-box" class="stack-sm hidden" style="margin-top: 10px;">
+              <div class="status-box">
+                <div><strong>Secret:</strong> <code id="mfa-secret-val"></code></div>
+                <div class="muted small-break" style="margin: 6px 0;"><strong>URI:</strong> <span id="mfa-uri-val"></span></div>
+                <div><strong>Recovery codes:</strong></div>
+                <pre id="mfa-recovery-val" class="code-preview"></pre>
+              </div>
+              <div class="btn-row">
+                <input id="mfa-confirm-code" type="text" placeholder="6-digit code" style="max-width: 180px;" />
+                <button id="btn-confirm-mfa" class="btn btn-primary btn-sm">Enable 2FA</button>
+              </div>
+            </div>
+          </div>
+          <hr />
+          <form id="change-pw-form" class="stack-sm">
+            <h4>Change Password</h4>
+            <input id="cp-current" type="password" required placeholder="Current password" />
+            <input id="cp-new" type="password" required minlength="8" placeholder="New password (min 8 chars)" />
+            <div>
+              <button type="submit" class="btn btn-secondary btn-sm">Update password</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/crypto.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

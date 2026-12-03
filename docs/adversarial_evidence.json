@@ -1,0 +1,88 @@
+[
+  {
+    "scenario": "1. Unauthorized Document Access",
+    "threat_asset": "Confidential Owner Document (Private Policy) targeted by unprivileged user & curious Admin.",
+    "steps": [
+      "Authenticate unrelated user 'probe_user' and Admin 'sec_admin'.",
+      "Send GET /api/documents/82d565fb-0bbc-430f-89f4-c0f1b057ce39 and GET /api/documents/82d565fb-0bbc-430f-89f4-c0f1b057ce39/blob."
+    ],
+    "expected": "HTTP 403 Forbidden for both regular outsider and admin; UNAUTHORIZED_DOC_ACCESS logged.",
+    "actual": "probe_user metadata=403, blob=403; sec_admin metadata=403 (Access denied: you have no permission on this document.).",
+    "evidence": "Latest audit log seq=15 action=UNAUTHORIZED_DOC_ACCESS status=DENIED actor=sec_admin",
+    "limitation": "If an authorized user intentionally exfiltrates decrypted bytes out-of-band, server ACLs cannot prevent offline sharing."
+  },
+  {
+    "scenario": "2. Identifier Manipulation (IDOR)",
+    "threat_asset": "Other users' documents targeted by replacing doc_id in REST URLs.",
+    "steps": [
+      "Authenticate 'umar_editor', confirm valid GET on shared doc 693bdbf8...",
+      "Substitute doc_id with private doc 1124f504..., fabricated UUIDv4, and malformed path."
+    ],
+    "expected": "HTTP 403/404/400 rejection on unauthorized/invalid IDs; IDOR probing alert raised.",
+    "actual": "shared=200, swapped_private=403, fake_uuid=404, malformed=404. Anomaly alert=IDOR_OR_ENUMERATION_PROBING.",
+    "evidence": "Anomalies detected: {\"severity\": \"HIGH\", \"type\": \"IDOR_OR_ENUMERATION_PROBING\", \"actor\": \"umar_editor\", \"resource_id\": \"00000000-0000-4000-8000-000000000000, 1124f504-bdca-4258-b1dd-660d92b69480\", \"timestamp\": \"2026-11-28T10:09:26+00:00\", \"summary\": \"Actor 'umar_editor' triggered access denials across 2 distinct documents.\"}",
+    "limitation": "Differentiating 403 vs 404 reveals whether a UUID exists; uniform 404 responses can further hide object existence."
+  },
+  {
+    "scenario": "3. Storage Exposure (DB & Blob Theft)",
+    "threat_asset": "SQLite DB (vaultdocs.db) and encrypted blob file (storage/blobs/*.bin).",
+    "steps": [
+      "Read raw encrypted blob bytes and documents/users SQLite rows directly from disk.",
+      "Search for known plaintext ('PRIVATE OWNER DOCUMENT') & title, and attempt raw AES-GCM decryption."
+    ],
+    "expected": "Plaintext, document titles, filenames, passwords, and DEKs unreadable; decryption throws InvalidTag.",
+    "actual": "Plaintext in blob=False, Title in DB=False, Auth hash prefix=$argon2id$, Fake-key decrypt=False.",
+    "evidence": "Blob preview hex=80c6b365be58817729470389d08e57ef..., DB metadata prefix=KcklARWedO5t5S7PBeUurthA7oQz..., password_hash=$argon2id$v=19$m=65536,t=3,p...",
+    "limitation": "Metadata leakage: attacker still learns user IDs, sharing graph, ciphertext size (~bytes), and timestamps."
+  },
+  {
+    "scenario": "4. External Document Modification",
+    "threat_asset": "Integrity of stored encrypted document blob on disk.",
+    "steps": [
+      "Flip 1 byte (XOR 0xAA) at EOF of storage/blobs/e429c465-d6e3-445c-afd0-a7d902e0a2f3.bin outside app workflow.",
+      "Invoke POST /api/documents/{id}/verify and GET /api/documents/{id}/blob."
+    ],
+    "expected": "Server SHA-256 & ECDSA verification detects tampering (HTTP 409) and logs INTEGRITY_ALERT.",
+    "actual": "verify=409 (Integrity verification failed: stored ciphertext or metadata has been modified outside normal application workflow.), download=409.",
+    "evidence": "Audit ALERT seq=11 details={\"ciphertext_hash_match\":false,\"ciphertext_sha256_actual\":\"53536904f5020e52a40a60bdd4220f2222ec9c503fdaf98b43a3c714dc23f517\",\"ciphertext_sha256_expected\":\"9268938182e8639c7d3c13475070b4e8e646f8e4e7ef49631ba28b39f2554710\",\"doc_id\":\"b5548afd-b205-4c88-9965-7c898edd39a6\",\"integrity_ok\":false,\"metadata_hash_match\":true,\"signature_valid\":false,\"version\":1}",
+    "limitation": "System detects tampering and prevents delivery of corrupted data, but without redundant backups/version history it cannot auto-repair a corrupted disk blob."
+  },
+  {
+    "scenario": "5. Privilege Misuse",
+    "threat_asset": "Document integrity/ACL and Admin Console targeted by a Viewer account.",
+    "steps": [
+      "Authenticate 'usman_viewer' (viewer-only grant).",
+      "Send PUT (edit), POST /share, DELETE on shared doc, and GET /api/admin/audit-logs."
+    ],
+    "expected": "All 4 requests rejected with HTTP 403 Forbidden and logged as PRIVILEGE_ESCALATION_ATTEMPT.",
+    "actual": "PUT=403, SHARE=403, DELETE=403, ADMIN=403.",
+    "evidence": "Latest DENIED audit entry: action=PRIVILEGE_ESCALATION_ATTEMPT details={\"actor_role\":\"user\",\"path\":\"/api/admin/audit-logs\"}",
+    "limitation": "RBAC+DAC enforces permissions at API boundary; client-side UX only hides buttons for convenience."
+  },
+  {
+    "scenario": "6. Permission Revocation",
+    "threat_asset": "Confidential document accessed after viewer permission is revoked.",
+    "steps": [
+      "Viewer reads & decrypts v1 successfully.",
+      "Owner revokes viewer and rotates DEK to v2.",
+      "Revoked viewer requests GET /api/documents/{id}, /blob, and tries old DEK on v2 ciphertext."
+    ],
+    "expected": "HTTP 403 Forbidden (REVOKED_USER_ATTEMPT logged) and old DEK fails to decrypt v2.",
+    "actual": "Revoke DEK rotated=True; post-revoke meta=403, blob=403 (Access denied: your permission on this document was revoked.); old DEK on v2=False.",
+    "evidence": "Revocation response={'doc_id': 'e7e266e9-0737-4f5b-84b0-4517d7691575', 'revoked_user_id': 'a033acf3-1b42-49f1-9e0a-e45f947798f8', 'dek_rotated': True}; Denial=Access denied: your permission on this document was revoked.",
+    "limitation": "Copies downloaded or screenshotted by the viewer BEFORE revocation remain on the viewer's endpoint (inherent limitation without DRM/watermarking)."
+  },
+  {
+    "scenario": "7. Audit Trail Tampering",
+    "threat_asset": "Integrity & non-repudiation of audit_logs table.",
+    "steps": [
+      "Verify intact hash chain via GET /api/admin/audit-verify.",
+      "Directly run SQL UPDATE on seq=3, verify chain.",
+      "Directly run SQL DELETE on final row (tail truncation), verify chain against external anchor."
+    ],
+    "expected": "Modification detected via ENTRY_HASH_MISMATCH + HMAC failure; tail deletion detected via external anchor.",
+    "actual": "Before valid=True; after SQL UPDATE valid=False (['ENTRY_HASH_MISMATCH']); after SQL DELETE tail valid=False (['ENTRY_HASH_MISMATCH', 'TAIL_MISMATCH_WITH_ANCHOR']).",
+    "evidence": "{\"before\": {\"valid\": true, \"total_entries\": 9, \"last_seq\": 9, \"last_entry_hash\": \"b6d872b04f0e0f6495845cf42bdfc313bb77e358d57e6290cd71662859cf1db7\", \"issues\": []}, \"after_update\": [{\"seq\": 3, \"issue\": \"ENTRY_HASH_MISMATCH\", \"detail\": \"Row content at seq 3 was altered after logging.\"}], \"after_delete\": [{\"seq\": 3, \"issue\": \"ENTRY_HASH_MISMATCH\", \"detail\": \"Row content at seq 3 was altered after logging.\"}, {\"seq\": 10, \"issue\": \"TAIL_MISMATCH_WITH_ANCHOR\", \"detail\": \"DB tail (seq=9) disagrees with external anchor (seq=10); tail deletion or rollback detected.\"}]}",
+    "limitation": "If an attacker compromises BOTH the SQLite DB and the separate keys/ directory (or root host OS), they could forge HMACs; mitigating this requires off-host WORM/SIEM shipping."
+  }
+]
